@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>时间管理系统</title>
+    
+    <!-- PWA支持 -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#3498db">
+    
+    <!-- iOS支持 -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="时间管理">
+    
+    <!-- 外部库 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+    
+    <!-- 样式文件 -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 备用链接配置 -->
+    <script>
+        const BACKUP_SITES = {
+            primary: 'https://2209722515-debug.github.io/time-schedule-system/',
+            backup1: 'https://time-schedule-backup1.vercel.app/',
+            backup2: 'https://time-schedule-backup2.netlify.app/',
+            backup3: 'https://time-schedule-backup3.glitch.me/'
+        };
+    </script>
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <i class="fas fa-calendar-alt"></i>
+                <span>时间管理系统</span>
+                <span id="networkBadge" class="offline-badge" style="display:none;">离线</span>
+            </div>
+            <div class="nav-user" id="navUser">
+                <!-- 用户信息动态显示 -->
+            </div>
+        </div>
+    </nav>
+
+    <!-- 网络状态提示 -->
+    <div id="networkAlert" style="display:none;"></div>
+
+    <!-- 主内容区 -->
+    <div class="container main-container">
+        <!-- 系统状态提示 -->
+        <div class="alert" id="systemAlert">
+            <i class="fas fa-info-circle"></i>
+            <span id="alertMessage">访客模式：仅可查看时间安排</span>
+        </div>
+
+        <!-- 日期选择 -->
+        <div class="card date-card">
+            <h3><i class="far fa-calendar"></i> 选择日期</h3>
+            <div class="date-control">
+                <div class="date-input-group">
+                    <input type="date" id="datePicker" class="date-input">
+                    <div class="quick-actions">
+                        <button onclick="goToday()" class="btn btn-primary">
+                            <i class="fas fa-calendar-day"></i> 今天
+                        </button>
+                        <button onclick="changeDate(-1)" class="btn btn-secondary">
+                            <i class="fas fa-chevron-left"></i> 前一天
+                        </button>
+                        <button onclick="changeDate(1)" class="btn btn-secondary">
+                            后一天 <i class="fas fa-chevron-right"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="current-date">
+                    <span id="currentDateDisplay"></span>
+                    <span id="weekDayDisplay"></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 管理员面板 -->
+        <div class="card admin-card" id="adminCard" style="display:none;">
+            <div class="admin-header">
+                <h3><i class="fas fa-user-cog"></i> 管理员设置</h3>
+                <button class="btn btn-sm btn-outline" onclick="openAdminSettings()">
+                    <i class="fas fa-cog"></i> 设置
+                </button>
+            </div>
+            
+            <div class="time-setter">
+                <h4><i class="far fa-clock"></i> 添加时间段</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>开始时间：</label>
+                        <input type="time" id="startTime" class="time-input" step="900">
+                    </div>
+                    <div class="form-group">
+                        <label>结束时间：</label>
+                        <input type="time" id="endTime" class="time-input" step="900">
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>状态：</label>
+                    <div class="status-buttons">
+                        <button type="button" class="status-btn status-free active" onclick="selectStatus('free')">
+                            空闲
+                        </button>
+                        <button type="button" class="status-btn status-busy" onclick="selectStatus('busy')">
+                            繁忙
+                        </button>
+                    </div>
+                </div>
+                
+                <button onclick="addSchedule()" class="btn btn-success btn-block">
+                    <i class="fas fa-plus"></i> 添加时间段
+                </button>
+            </div>
+            
+            <!-- 快捷操作 -->
+            <div class="quick-actions-panel">
+                <button onclick="exportData()" class="btn btn-outline btn-sm">
+                    <i class="fas fa-download"></i> 导出数据
+                </button>
+                <label class="btn btn-outline btn-sm">
+                    <i class="fas fa-upload"></i> 导入数据
+                    <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importData(event)">
+                </label>
+                <button onclick="clearCache()" class="btn btn-outline btn-sm">
+                    <i class="fas fa-trash"></i> 清除缓存
+                </button>
+            </div>
+        </div>
+
+        <!-- 时间表显示 -->
+        <div class="card schedule-card">
+            <div class="card-header">
+                <h3><i class="fas fa-list-alt"></i> 时间安排表</h3>
+                <div class="stats-badge">
+                    <span class="badge free-badge" id="freeCount">0</span> 空闲
+                    <span class="badge busy-badge" id="busyCount">0</span> 繁忙
+                    <span id="cacheStatus" class="badge" style="background:#f39c12; display:none;">
+                        <i class="fas fa-database"></i> 本地缓存
+                    </span>
+                </div>
+            </div>
+            
+            <div class="table-responsive">
+                <table class="schedule-table">
+                    <thead>
+                        <tr>
+                            <th class="col-time">时间段</th>
+                            <th class="col-status">状态</th>
+                            <th class="col-admin">设置人</th>
+                            <th class="col-actions">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scheduleTable">
+                        <!-- 数据动态加载 -->
+                    </tbody>
+                </table>
+                
+                <div class="empty-state" id="emptyState">
+                    <i class="far fa-calendar-times"></i>
+                    <p>今天没有时间安排</p>
+                    <p class="empty-tip">管理员登录后可添加时间安排</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 网络信息卡片 -->
+        <div class="card info-card" id="networkInfoCard" style="display:none;">
+            <h3><i class="fas fa-network-wired"></i> 网络状态</h3>
+            <div class="network-info">
+                <div class="info-row">
+                    <span class="info-label">当前连接：</span>
+                    <span id="connectionStatus" class="info-value">在线</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">数据来源：</span>
+                    <span id="dataSource" class="info-value">云端</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label">最后同步：</span>
+                    <span id="lastSync" class="info-value">刚刚</span>
+                </div>
+                <button onclick="forceSync()" class="btn btn-primary btn-sm">
+                    <i class="fas fa-sync"></i> 立即同步
+                </button>
+            </div>
+        </div>
+
+        <!-- 说明卡片 -->
+        <div class="card help-card">
+            <h3><i class="fas fa-question-circle"></i> 使用说明</h3>
+            <div class="help-content">
+                <div class="help-item">
+                    <i class="fas fa-eye"></i>
+                    <div>
+                        <h4>普通成员</h4>
+                        <p>直接查看时间安排，无需登录</p>
+                    </div>
+                </div>
+                <div class="help-item">
+                    <i class="fas fa-user-shield"></i>
+                    <div>
+                        <h4>管理员</h4>
+                        <p>点击右上角登录，可设置时间安排</p>
+                    </div>
+                </div>
+                <div class="help-item">
+                    <i class="fas fa-wifi"></i>
+                    <div>
+                        <h4>离线功能</h4>
+                        <p>支持离线查看和编辑，网络恢复后自动同步</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 登录模态框 -->
+    <div class="modal" id="loginModal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3><i class="fas fa-sign-in-alt"></i> 管理员登录</h3>
+                <button class="close-btn" onclick="hideLoginModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="loginUsername">
+                        <i class="fas fa-user"></i> 管理员账号
+                    </label>
+                    <input type="text" id="loginUsername" placeholder="输入账号" autocomplete="username">
+                </div>
+                <div class="form-group">
+                    <label for="loginPassword">
+                        <i class="fas fa-lock"></i> 密码
+                    </label>
+                    <input type="password" id="loginPassword" placeholder="输入密码" autocomplete="current-password">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="hideLoginModal()">取消</button>
+                <button class="btn btn-primary" onclick="performLogin()">
+                    <i class="fas fa-sign-in-alt"></i> 登录
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 管理员设置模态框 -->
+    <div class="modal" id="adminSettingsModal">
+        <div class="modal-dialog wide">
+            <div class="modal-header">
+                <h3><i class="fas fa-users-cog"></i> 管理员设置</h3>
+                <button class="close-btn" onclick="hideAdminSettings()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- 当前管理员信息 -->
+                <div class="current-admin-info">
+                    <h4>当前账号信息</h4>
+                    <div class="info-row">
+                        <span class="info-label">账号：</span>
+                        <span id="currentAccount" class="info-value"></span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">昵称：</span>
+                        <input type="text" id="editAdminName" class="info-input">
+                    </div>
+                    <button onclick="updateAdminName()" class="btn btn-success btn-sm">
+                        <i class="fas fa-save"></i> 更新昵称
+                    </button>
+                </div>
+
+                <!-- 修改密码 -->
+                <div class="change-password-form">
+                    <h4>修改密码</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>当前密码：</label>
+                            <input type="password" id="currentPassword" placeholder="输入当前密码">
+                        </div>
+                        <div class="form-group">
+                            <label>新密码：</label>
+                            <input type="password" id="newPassword" placeholder="输入新密码">
+                        </div>
+                        <div class="form-group">
+                            <label>确认新密码：</label>
+                            <input type="password" id="confirmPassword" placeholder="再次输入新密码">
+                        </div>
+                        <button onclick="changePassword()" class="btn btn-warning">
+                            <i class="fas fa-key"></i> 修改密码
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 添加新管理员 -->
+                <div class="add-admin-form">
+                    <h4>添加新管理员</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>账号：</label>
+                            <input type="text" id="newAdminUsername" placeholder="输入账号">
+                        </div>
+                        <div class="form-group">
+                            <label>密码：</label>
+                            <input type="password" id="newAdminPassword" placeholder="输入密码">
+                        </div>
+                        <div class="form-group">
+                            <label>昵称：</label>
+                            <input type="text" id="newAdminName" placeholder="输入昵称">
+                        </div>
+                        <button onclick="addNewAdmin()" class="btn btn-success">
+                            <i class="fas fa-plus"></i> 添加
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 现有管理员列表 -->
+                <div class="admin-list">
+                    <h4>管理员列表</h4>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>账号</th>
+                                <th>昵称</th>
+                                <th>操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="adminList">
+                            <!-- 管理员列表动态加载 -->
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- 网络设置 -->
+                <div class="network-settings">
+                    <h4>网络设置</h4>
+                    <div class="form-group">
+                        <label>备用服务器：</label>
+                        <select id="backupServerSelect" class="form-control">
+                            <option value="backup1">Vercel (国内推荐)</option>
+                            <option value="backup2">Netlify (全球)</option>
+                            <option value="backup3">Glitch (备用)</option>
+                        </select>
+                    </div>
+                    <button onclick="testBackupServer()" class="btn btn-primary btn-sm">
+                        <i class="fas fa-bolt"></i> 测试连接
+                    </button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="hideAdminSettings()">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 网络切换确认框 -->
+    <div class="modal" id="networkSwitchModal">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h3><i class="fas fa-exchange-alt"></i> 切换服务器</h3>
+                <button class="close-btn" onclick="hideNetworkSwitchModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="switchMessage">正在切换到备用服务器...</p>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="switchProgress"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 脚注 -->
+    <footer class="footer">
+        <div class="container">
+            <p>时间管理系统 v1.1 &copy; 2024 - 支持离线使用</p>
+            <p class="footer-info">
+                <span id="networkStatusText">网络: 在线</span> | 
+                <span id="storageStatus">存储: 正常</span> | 
+                <span id="versionInfo">版本: 1.1.0</span>
+            </p>
+        </div>
+    </footer>
+
+    <!-- 脚本引入 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+    <script src="script.js"></script>
+    
+    <!-- Service Worker注册 -->
+    <script>
+    // 注册Service Worker
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+            navigator.serviceWorker.register('sw.js')
+                .then(registration => {
+                    console.log('ServiceWorker注册成功:', registration.scope);
+                    
+                    // 检查更新
+                    registration.addEventListener('updatefound', () => {
+                        const newWorker = registration.installing;
+                        console.log('发现新Service Worker');
+                        
+                        newWorker.addEventListener('statechange', () => {
+                            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                showUpdateNotification();
+                            }
+                        });
+                    });
+                })
+                .catch(error => {
+                    console.log('ServiceWorker注册失败:', error);
+                });
+        });
+    }
+    
+    function showUpdateNotification() {
+        if (confirm('发现新版本，是否立即更新？')) {
+            window.location.reload();
+        }
+    }
+    </script>
+</body>
+</html>
